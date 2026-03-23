@@ -1,16 +1,30 @@
 # GateReady — Live TSA Wait Times
 
-A mobile-first TSA wait time dashboard. Users can track their airports, view per-checkpoint breakdowns, hourly patterns, PreCheck/CLEAR availability, and local tips.
+Real-time TSA security wait times using the **free US government MyTSA API**.  
+No API key. No account. No cost. Ever.
 
-## Deploy in 5 steps
+## File Structure
 
-### 1. Create a GitHub repo
-- Go to github.com → New repository
-- Name it something like `tsa-dashboard`
-- Keep it Public, no README needed (you already have one)
+```
+tsa-dashboard/
+  api/
+    tsa.js          ← Vercel serverless function (proxies gov API, handles CORS)
+  public/
+    index.html
+    style.css
+    airports.js     ← Static airport metadata, names, tips, fallback hourly data
+    app.js          ← All frontend logic
+  vercel.json       ← Routing + headers config
+  README.md
+```
 
-### 2. Push these files
+---
+
+## Deploy
+
+**First time:**
 ```bash
+cd tsa-dashboard
 git init
 git add .
 git commit -m "Initial deploy"
@@ -19,34 +33,41 @@ git remote add origin https://github.com/YOUR_USERNAME/tsa-dashboard.git
 git push -u origin main
 ```
 
-### 3. Connect to Vercel
-- Go to vercel.com → Add New → Project
-- Import your GitHub repo
-- Framework Preset: **Other** (this is plain HTML/JS — no build step needed)
-- Root Directory: `/` (leave as default)
-- Click **Deploy**
+**Every update:**
+```bash
+git add .
+git commit -m "your message"
+git push
+```
 
-That's it. Vercel detects the `vercel.json` and serves `index.html` automatically.
-
-### 4. Optional: Custom domain
-- In Vercel → Project → Settings → Domains
-- Add your domain and follow the DNS instructions
+Vercel auto-deploys on every push to `main`. No environment variables needed.
 
 ---
 
-## File structure
-```
-index.html    — App shell and HTML structure
-style.css     — All styles
-airports.js   — Airport data (edit this to add more airports or update wait times)
-app.js        — All app logic (rendering, modals, localStorage)
-vercel.json   — Vercel deployment config
-```
+## How the live data works
+
+1. App loads → cards render with a spinner
+2. Frontend calls `/api/tsa?code=ORD` (one call per airport, in parallel)
+3. Vercel serverless function calls the free government API:
+   `apps.tsa.dhs.gov/MyTSAWebService/GetTSOWaitTimes.ashx?ap=ORD&output=json`
+4. The function parses crowd-sourced reports, averages recent ones (last 90 min),
+   and returns a clean `rightnow` wait time in minutes
+5. Cards update in-place — no full page refresh
+6. Results cached 5 minutes client-side; auto-refresh every 10 minutes
+
+**Data quality note:**  
+The government API is crowd-sourced — travelers self-report via the MyTSA app.
+Some airports have rich data; others have sparse or no recent reports.
+When data is unavailable, the app shows `–` and the detail panel uses
+historical hourly patterns instead. This is expected behavior, not a bug.
+
+**CUN (Cancún) and international airports:**  
+These skip the API call entirely and show a disclaimer with historical estimates.
+
+---
 
 ## Adding more airports
-Open `airports.js` and add a new entry to `AIRPORT_DB` following the existing format. Then add the code to `POPULAR_SUGGESTIONS` if you want it to appear as a quick-add chip.
 
-## Notes
-- Wait times are static demo data. To wire up live data, replace the `wait` and `status` fields in `AIRPORT_DB` with an API call in `app.js`.
-- User airport lists are persisted in `localStorage` — no backend needed.
-- The app is a PWA-ready static site. No Node.js, no build tools, no dependencies.
+Open `public/airports.js` and add a new entry to `AIRPORT_DB`.
+The `fallbackHourly` array is 24 elements (hours 0–23) of typical wait times in minutes,
+shown when live data isn't available.
